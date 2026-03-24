@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+  <title>🌍 Live Global Timezone View</title>
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    html, body {
+      height: 100%;
+      background: #07051a;
+      color: #e0e0f4;
+      font-family: 'Inter', sans-serif;
+      overflow: hidden;
+    }
+
+    /* ── Root layout ── */
+    #app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+
+    /* ── Header ── */
+    #header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      height: 56px;
+      background: #0d0b26;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      flex-shrink: 0;
+      gap: 12px;
+    }
+
+    #title {
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: #fff;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    #live-pill {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #44dd88;
+      background: rgba(68,221,136,0.12);
+      border: 1px solid rgba(68,221,136,0.3);
+      border-radius: 20px;
+      padding: 2px 9px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    #live-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: #44dd88;
+      box-shadow: 0 0 5px #44dd88;
+      animation: blink 2s infinite;
+    }
+
+    @keyframes blink {
+      0%,100% { opacity:1; } 50% { opacity:0.25; }
+    }
+
+    /* ── Clock pair ── */
+    #clocks {
+      display: flex;
+      gap: 8px;
+      align-items: stretch;
+    }
+
+    .clock-chip {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.07);
+      border-radius: 10px;
+      padding: 5px 12px;
+      min-width: 100px;
+      text-align: center;
+    }
+
+    .chip-label {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: #5555aa;
+      margin-bottom: 2px;
+    }
+
+    .chip-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 600;
+      color: #b0b8ff;
+      line-height: 1;
+    }
+
+    .chip-date {
+      font-size: 9px;
+      color: #555588;
+      margin-top: 2px;
+    }
+
+    /* ── Map ── */
+    #map-wrap {
+      flex: 1;
+      min-height: 0;
+      position: relative;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+    }
+
+    /* ── City strip ── */
+    #city-strip {
+      height: 80px;
+      flex-shrink: 0;
+      display: flex;
+      align-items: stretch;
+      overflow-x: auto;
+      overflow-y: hidden;
+      background: #0a0820;
+      border-top: 1px solid rgba(255,255,255,0.05);
+      scrollbar-width: thin;
+      scrollbar-color: #221a44 transparent;
+    }
+
+    .city-card {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      padding: 0 18px;
+      border-right: 1px solid rgba(255,255,255,0.04);
+      gap: 1px;
+      min-width: 100px;
+      transition: background 0.15s;
+      cursor: default;
+    }
+
+    .city-card:hover { background: rgba(255,255,255,0.04); }
+
+    .city-card.night { opacity: 0.5; }
+
+    .c-city {
+      font-size: 10px;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+      color: #8888bb;
+      white-space: nowrap;
+      text-transform: uppercase;
+    }
+
+    .c-time {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 600;
+      color: #dde0ff;
+      line-height: 1.1;
+    }
+
+    .city-card.night .c-time { color: #6666aa; }
+
+    .c-tz {
+      font-size: 10px;
+      color: #44444e;
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <div id="header">
+    <div id="title">
+      🌍 Global Timezone View
+      <div id="live-pill"><div id="live-dot"></div> Live</div>
+    </div>
+
+    <div id="clocks">
+      <div class="clock-chip">
+        <div class="chip-label">UTC</div>
+        <div class="chip-time" id="utc-time">--:--:--</div>
+        <div class="chip-date" id="utc-date">---</div>
+      </div>
+      <div class="clock-chip">
+        <div class="chip-label" id="local-label">Local</div>
+        <div class="chip-time" id="local-time">--:--:--</div>
+        <div class="chip-date" id="local-date">---</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="map-wrap">
+    <div id="map"></div>
+  </div>
+
+  <div id="city-strip"></div>
+
+</div>
+
+<script>
+const CITIES = [
+  { city:"Vancouver",    tz:"America/Vancouver",                  lat:49.25,  lon:-123.12 },
+  { city:"Los Angeles",  tz:"America/Los_Angeles",                lat:34.05,  lon:-118.24 },
+  { city:"Denver",       tz:"America/Denver",                     lat:39.73,  lon:-104.99 },
+  { city:"Chicago",      tz:"America/Chicago",                    lat:41.88,  lon:-87.63  },
+  { city:"New York",     tz:"America/New_York",                   lat:40.71,  lon:-74.01  },
+  { city:"São Paulo",    tz:"America/Sao_Paulo",                  lat:-23.55, lon:-46.63  },
+  { city:"London",       tz:"Europe/London",                      lat:51.51,  lon:-0.13   },
+  { city:"Paris",        tz:"Europe/Paris",                       lat:48.86,  lon:2.35    },
+  { city:"Berlin",       tz:"Europe/Berlin",                      lat:52.52,  lon:13.41   },
+  { city:"Cairo",        tz:"Africa/Cairo",                       lat:30.04,  lon:31.24   },
+  { city:"Dubai",        tz:"Asia/Dubai",                         lat:25.20,  lon:55.27   },
+  { city:"Mumbai",       tz:"Asia/Kolkata",                       lat:19.08,  lon:72.88   },
+  { city:"Bangkok",      tz:"Asia/Bangkok",                       lat:13.75,  lon:100.52  },
+  { city:"Singapore",    tz:"Asia/Singapore",                     lat:1.35,   lon:103.82  },
+  { city:"Hong Kong",    tz:"Asia/Hong_Kong",                     lat:22.32,  lon:114.17  },
+  { city:"Tokyo",        tz:"Asia/Tokyo",                         lat:35.68,  lon:139.69  },
+  { city:"Sydney",       tz:"Australia/Sydney",                   lat:-33.87, lon:151.21  },
+  { city:"Auckland",     tz:"Pacific/Auckland",                   lat:-36.86, lon:174.77  },
+  { city:"Reykjavik",    tz:"Atlantic/Reykjavik",                 lat:64.13,  lon:-21.93  },
+  { city:"Moscow",       tz:"Europe/Moscow",                      lat:55.75,  lon:37.62   },
+  { city:"Nairobi",      tz:"Africa/Nairobi",                     lat:-1.29,  lon:36.82   },
+  { city:"Lagos",        tz:"Africa/Lagos",                       lat:6.45,   lon:3.40    },
+  { city:"Cape Town",    tz:"Africa/Johannesburg",                lat:-33.93, lon:18.42   },
+  { city:"Karachi",      tz:"Asia/Karachi",                       lat:24.86,  lon:67.01   },
+  { city:"Jakarta",      tz:"Asia/Jakarta",                       lat:-6.21,  lon:106.85  },
+  { city:"Seoul",        tz:"Asia/Seoul",                         lat:37.57,  lon:126.98  },
+  { city:"Riyadh",       tz:"Asia/Riyadh",                        lat:24.69,  lon:46.72   },
+  { city:"Mexico City",  tz:"America/Mexico_City",                lat:19.43,  lon:-99.13  },
+  { city:"Toronto",      tz:"America/Toronto",                    lat:43.65,  lon:-79.38  },
+  { city:"Buenos Aires", tz:"America/Argentina/Buenos_Aires",     lat:-34.61, lon:-58.38  },
+  { city:"Honolulu",     tz:"Pacific/Honolulu",                   lat:21.31,  lon:-157.86 },
+  { city:"Anchorage",    tz:"America/Anchorage",                  lat:61.22,  lon:-149.90 },
+  { city:"Taipei",       tz:"Asia/Taipei",                        lat:25.04,  lon:121.56  },
+  { city:"Islamabad",    tz:"Asia/Karachi",                       lat:33.72,  lon:73.06   },
+  { city:"Dhaka",        tz:"Asia/Dhaka",                         lat:23.81,  lon:90.41   },
+  { city:"Freetown",     tz:"Africa/Freetown",                    lat:8.49,   lon:-13.23  },
+];
+
+function fmt(date, tz, opts) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: tz, ...opts }).format(date);
+}
+
+function getUTCOffset(tz, date) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz, timeZoneName: 'shortOffset'
+  }).formatToParts(date);
+  const tzName = parts.find(p => p.type === 'timeZoneName').value;
+  const m = tzName.match(/GMT([+-])(\d+)(?::(\d+))?/);
+  if (!m) return 0;
+  const sign = m[1] === '+' ? 1 : -1;
+  return sign * (parseInt(m[2]) + (parseInt(m[3] || '0') / 60));
+}
+
+function getCityInfo(city, now) {
+  const localTime = fmt(now, city.tz, { hour:'2-digit', minute:'2-digit', hour12:false });
+  const localDate = fmt(now, city.tz, { weekday:'short', month:'short', day:'numeric' });
+  const hour      = parseInt(fmt(now, city.tz, { hour:'2-digit', hour12:false }));
+  const offset    = getUTCOffset(city.tz, now);
+  const isDay     = hour >= 6 && hour < 20;
+  const offsetStr = offset === Math.round(offset)
+    ? `UTC${offset >= 0 ? '+' : ''}${offset}`
+    : `UTC${offset >= 0 ? '+' : ''}${offset.toFixed(1)}`;
+  return { localTime, localDate, hour, offset, isDay, offsetStr };
+}
+
+// Color by UTC offset, no legend
+function offsetColor(offset) {
+  // -12 → deep purple, 0 → teal, +14 → warm orange
+  const stops = [
+    [-12, [80,  20, 140]],
+    [-6,  [20,  80, 200]],
+    [0,   [0,  180, 200]],
+    [6,   [0,  210, 140]],
+    [12,  [250,190,  60]],
+    [14,  [245,110,  60]],
+  ];
+  const cmin = -12, cmax = 14;
+  const val = Math.max(cmin, Math.min(cmax, offset));
+  for (let i = 0; i < stops.length - 1; i++) {
+    if (val >= stops[i][0] && val <= stops[i+1][0]) {
+      const t = (val - stops[i][0]) / (stops[i+1][0] - stops[i][0]);
+      const c0 = stops[i][1], c1 = stops[i+1][1];
+      const r = Math.round(c0[0] + t*(c1[0]-c0[0]));
+      const g = Math.round(c0[1] + t*(c1[1]-c0[1]));
+      const b = Math.round(c0[2] + t*(c1[2]-c0[2]));
+      return `rgb(${r},${g},${b})`;
+    }
+  }
+  return 'rgb(245,110,60)';
+}
+
+let mapReady = false;
+
+function buildTrace(now) {
+  const infos  = CITIES.map(c => getCityInfo(c, now));
+  const colors = infos.map(i => offsetColor(i.offset));
+  const sizes  = CITIES.map(c => c.city === 'Freetown' ? 16 : 12);
+  const lw     = CITIES.map(c => c.city === 'Freetown' ? 2.5 : 1);
+  const lc     = CITIES.map(c => c.city === 'Freetown' ? '#00ffcc' : 'rgba(255,255,255,0.5)');
+  const hovers = CITIES.map((c,i) => {
+    const inf = infos[i];
+    return `<b>${c.city}</b><br>🕐 ${inf.localTime} · ${inf.localDate}<br>${inf.offsetStr} · ${inf.isDay ? '☀️ Day' : '🌙 Night'}`;
+  });
+
+  return [{
+    type: 'scattergeo',
+    lat: CITIES.map(c => c.lat),
+    lon: CITIES.map(c => c.lon),
+    mode: 'markers+text',
+    text: CITIES.map(c => c.city),
+    textposition: 'top center',
+    textfont: { size: 8, color: 'rgba(200,200,240,0.75)' },
+    hovertext: hovers,
+    hoverinfo: 'text',
+    hoverlabel: {
+      bgcolor: 'rgba(8,6,22,0.96)',
+      bordercolor: 'rgba(120,180,255,0.4)',
+      font: { color:'#e0e8ff', size:13, family:'Inter, sans-serif' }
+    },
+    marker: {
+      size: sizes,
+      color: colors,
+      showscale: false,
+      line: { color: lc, width: lw },
+      opacity: 0.92,
+    },
+    name: '',
+  }];
+}
+
+const GEO = {
+  projection: { type: 'natural earth' },
+  showland: true,     landcolor:     '#15122e',
+  showocean: true,    oceancolor:    '#080618',
+  showlakes: true,    lakecolor:     '#080618',
+  showcountries: true, countrycolor: 'rgba(90,80,150,0.3)',
+  showcoastlines: true, coastlinecolor:'rgba(110,100,190,0.35)',
+  showframe: false,
+  bgcolor: 'rgba(0,0,0,0)',
+  lataxis: { showgrid:false },
+  lonaxis: { showgrid:false },
+};
+
+const LAYOUT = {
+  geo: GEO,
+  paper_bgcolor: '#07051a',
+  plot_bgcolor:  '#07051a',
+  margin: { l:0, r:0, t:0, b:0 },
+  showlegend: false,
+  font: { family:'Inter, sans-serif' },
+  autosize: true,
+};
+
+const CONFIG = {
+  responsive: true,
+  displayModeBar: false,
+};
+
+function updateMap() {
+  const now   = new Date();
+  const trace = buildTrace(now);
+  if (!mapReady) {
+    Plotly.newPlot('map', trace, LAYOUT, CONFIG);
+    mapReady = true;
+  } else {
+    Plotly.react('map', trace, LAYOUT, CONFIG);
+  }
+  renderStrip(now);
+}
+
+function renderStrip(now) {
+  const strip = document.getElementById('city-strip');
+  strip.innerHTML = '';
+  CITIES.forEach(city => {
+    const inf  = getCityInfo(city, now);
+    const card = document.createElement('div');
+    card.className = 'city-card' + (inf.isDay ? '' : ' night');
+    card.innerHTML =
+      `<div class="c-city">${city.city}</div>` +
+      `<div class="c-time">${inf.localTime}</div>` +
+      `<div class="c-tz">${inf.offsetStr} ${inf.isDay ? '☀️' : '🌙'}</div>`;
+    strip.appendChild(card);
+  });
+}
+
+function tickClocks() {
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+
+  document.getElementById('utc-time').textContent =
+    `${pad(now.getUTCHours())}:${pad(now.getUTCMinutes())}:${pad(now.getUTCSeconds())}`;
+  document.getElementById('utc-date').textContent =
+    now.toUTCString().slice(0,11);
+
+  document.getElementById('local-time').textContent =
+    `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  document.getElementById('local-label').textContent =
+    tz.split('/').pop().replace(/_/g,' ');
+  document.getElementById('local-date').textContent =
+    now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'});
+}
+
+// Boot
+updateMap();
+tickClocks();
+setInterval(tickClocks,  1000);
+setInterval(updateMap,  60000);
+</script>
+</body>
+</html>
